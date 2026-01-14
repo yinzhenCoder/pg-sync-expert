@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* GitHub 推荐尺寸 1280x640 */
+        .card {
+            width: 1280px;
+            height: 640px;
+            background: linear-gradient(135deg, #f0f4ff 0%, #ffffff 100%);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+
+        /* 背景装饰网格 */
+        .grid {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image:
+                    linear-gradient(#e5e7eb 1px, transparent 1px),
+                    linear-gradient(90deg, #e5e7eb 1px, transparent 1px);
+            background-size: 40px 40px;
+            opacity: 0.4;
+            z-index: 1;
+        }
+
+        /* 装饰圆球 */
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: 2;
+        }
+        .orb-1 { width: 400px; height: 400px; background: #3b82f6; opacity: 0.15; top: -100px; left: -100px; }
+        .orb-2 { width: 500px; height: 500px; background: #60a5fa; opacity: 0.15; bottom: -150px; right: -150px; }
+
+        /* 主内容 */
+        .content {
+            z-index: 10;
+            text-align: center;
+        }
+
+        /* Logo 区域 */
+        .logo-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .icon {
+            font-size: 80px;
+            line-height: 1;
+        }
+
+        /* 标题 */
+        h1 {
+            font-size: 72px;
+            font-weight: 900;
+            color: #1f2937;
+            margin: 0;
+            letter-spacing: -2px;
+            line-height: 1.1;
+            background: linear-gradient(to right, #1e40af, #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* 副标题/Slogan */
+        p.slogan {
+            font-size: 32px;
+            color: #4b5563;
+            margin: 20px 0 40px 0;
+            font-weight: 500;
+        }
+
+        /* 标签 Badge */
+        .badges {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+        .badge {
+            background: #eff6ff;
+            color: #3b82f6;
+            border: 1px solid #bfdbfe;
+            padding: 10px 24px;
+            border-radius: 50px;
+            font-size: 20px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+        }
+
+        /* 模拟界面展示 (右下角装饰) */
+        .ui-preview {
+            position: absolute;
+            bottom: -50px;
+            width: 80%;
+            height: 120px;
+            background: #fff;
+            border-radius: 12px 12px 0 0;
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.1);
+            border: 1px solid #e5e7eb;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .ui-bar { height: 12px; background: #e5e7eb; border-radius: 6px; width: 100%; margin-bottom: 15px; overflow: hidden; }
+        .ui-progress { height: 100%; width: 60%; background: #3b82f6; }
+        .ui-log { height: 8px; background: #f3f4f6; width: 40%; margin-bottom: 8px; border-radius: 4px; }
+        .ui-log:nth-child(3) { width: 70%; }
+
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="grid"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+
+    <div class="content">
+        <link rel="icon" href="/logo.png?v=99999" type="image/png">
+        <div class="logo-box">
+            <span class="icon">🐘</span>
+            <span class="icon">⚡</span>
+            <span class="icon">🔄</span>
+        </div>
+
+        <h1>PostgreSQL<br>Sync Expert</h1>
+
+        <p class="slogan">极速、可视化、安全的数据库同步迁移工具</p>
+
+        <div class="badges">
+            <div class="badge">🚀 10x Faster Then GUI Sync</div>
+            <div class="badge">🛡️ Secure</div>
+            <div class="badge">📊 Visualized</div>
+        </div>
+    </div>
+
+    <div class="ui-preview">
+        <div style="display:flex;justify-content:space-between;margin-bottom:10px;color:#666;font-weight:bold;font-size:14px;">
+            <span>正在同步: production_db -> local_backup...</span>
+            <span>60%</span>
+        </div>
+        <div class="ui-bar"><div class="ui-progress"></div></div>
+        <div class="ui-log"></div>
+        <div class="ui-log"></div>
+    </div>
+</div>
+
+</body>
+</html>

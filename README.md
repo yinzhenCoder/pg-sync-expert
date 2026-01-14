@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/build-passing-brightgreen.svg" alt="Build Status">
   <img src="https://img.shields.io/badge/node-%3E%3D14.0.0-blue" alt="Node Version">
   <img src="https://img.shields.io/badge/license-MIT-orange" alt="License">
-  <a href="https://github.com/yinzhenCoder/pg-sync-web/stargazers"><img src="https://img.shields.io/github/stars/yinzhenCoder/pg-sync-web" alt="GitHub Stars"></a>
+  <a href="https://github.com/yinzhenCoder/pg-sync-expert/stargazers"><img src="https://img.shields.io/github/stars/yinzhenCoder/pg-sync-expert" alt="GitHub Stars"></a>
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@
 
 ```bash
 # 1. 克隆仓库
-git clone [https://github.com/你的用户名/pg-sync-expert.git](https://github.com/你的用户名/pg-sync-expert.git)
+git clone [https://github.com/yinzhenCoder/pg-sync-expert.git](https://github.com/yinzhenCoder/pg-sync-expert.git)
 
 # 2. 进入目录
 cd pg-sync-expert

@@ -2,13 +2,13 @@
 # 🚀 PostgreSQL Sync Expert (PG-Sync-Pro)
 
 <p align="center">
-  <img src="logo.png" alt="Logo" width="100" height="100">
+  <img src="logo-1.png" alt="Logo" width="100" height="100">
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/build-passing-brightgreen.svg" alt="Build Status">
   <img src="https://img.shields.io/badge/node-%3E%3D14.0.0-blue" alt="Node Version">
   <img src="https://img.shields.io/badge/license-MIT-orange" alt="License">
-  <a href="https://github.com/你的用户名/你的仓库名/stargazers"><img src="https://img.shields.io/github/stars/你的用户名/你的仓库名" alt="GitHub Stars"></a>
+  <a href="https://github.com/yinzhenCoder/pg-sync-web/stargazers"><img src="https://img.shields.io/github/stars/yinzhenCoder/pg-sync-web" alt="GitHub Stars"></a>
 </p>
 
 <p align="center">

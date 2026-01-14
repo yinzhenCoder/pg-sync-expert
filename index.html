@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <title>PostgreSQL 同步专家</title>
+    <title>PostgreSQL 同步专家 (Pro)</title>
     <link rel="icon" href="/logo.png?v=99999" type="image/png">
     <style>
         :root { --primary: #3b82f6; --bg: #f3f4f6; --card-bg: #ffffff; --border: #e5e7eb; --text: #1f2937; --error: #ef4444; }
@@ -87,28 +87,48 @@
         .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; }
         .modal { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
 
-        /* ✅ 修复：日志控制台显示优化 (解决图片中的显示问题) */
+        /* 日志控制台优化 */
         #logs {
-            background: #1f2937;
-            color: #10b981;
+            background: #111827; /* 更深的背景 */
+            color: #d1d5db;
             padding: 15px;
             border-radius: 8px;
             height: 300px;
             min-height: 300px;
             overflow-y: auto;
             font-family: 'Consolas', 'Monaco', monospace;
-            font-size: 13px;
+            font-size: 12px;
             line-height: 1.6;
             white-space: pre-wrap;
             box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
             margin-top: 15px;
+            border: 1px solid #374151;
         }
         #logs::-webkit-scrollbar { width: 8px; }
         #logs::-webkit-scrollbar-track { background: #374151; border-radius: 4px; }
         #logs::-webkit-scrollbar-thumb { background: #6b7280; border-radius: 4px; }
-        #logs::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
 
-        /* 日志弹窗美化 */
+        .log-entry { margin-bottom: 6px; border-bottom: 1px dashed #374151; padding-bottom: 4px; }
+        .log-time { color: #6b7280; margin-right: 8px; user-select: none; }
+        .log-cmd-block {
+            background: #000;
+            color: #fbbf24; /* 黄色命令 */
+            padding: 8px;
+            border-radius: 4px;
+            margin: 4px 0;
+            font-family: monospace;
+            border: 1px solid #4b5563;
+            word-break: break-all;
+        }
+        .log-err-block {
+            color: #fca5a5;
+            background: rgba(239, 68, 68, 0.1);
+            padding: 8px;
+            border-radius: 4px;
+            margin-top: 4px;
+        }
+
+        /* 日志弹窗 */
         .log-modal { width: 800px; max-width: 90%; height: 80vh; display: flex; flex-direction: column; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
         .log-header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid #e5e7eb; background: #f9fafb; }
         .log-toolbar { display: flex; gap: 10px; padding: 10px 20px; border-bottom: 1px solid #e5e7eb; align-items: center; background: #fff; }
@@ -121,6 +141,39 @@
 
         @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        /* === 新增样式: 版本标签与兼容性提示 === */
+        .ver-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: bold;
+            font-family: monospace;
+            margin-left: 8px;
+            background: #e5e7eb;
+            color: #6b7280;
+            opacity: 0;
+            transition: all 0.3s;
+        }
+        .ver-tag.show { opacity: 1; }
+        .ver-tag.v-green { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+        .ver-tag.v-blue { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; }
+        .ver-tag.v-red { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+
+        .compatibility-box {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            display: none; /* 默认隐藏 */
+            animation: fadeIn 0.3s;
+        }
+        .comp-success { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+        .comp-warning { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+        .comp-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+
+        .rule-list { margin: 5px 0 0 15px; padding: 0; font-size: 12px; opacity: 0.8; }
+
     </style>
 </head>
 <body>
@@ -198,8 +251,11 @@
     <div style="border-bottom: 1px solid #e5e7eb; padding-bottom: 20px; margin-bottom: 20px;">
         <div class="form-group path-input-group" style="margin-bottom:0">
             <div style="flex:1">
-                <label class="form-label">🛠️ Bin 目录路径 (包含 pg_dump/psql)<span class="req">*</span></label>
-                <input type="text" id="binPath" placeholder="例如: D:\04-devtools\Pgsql16\bin" value="D:\04-devtools\Pgsql16\bin" onchange="checkBinPath()">
+                <label class="form-label">
+                    🛠️ Bin 目录路径 (包含 pg_dump/psql)
+                    <span id="localVerDisplay" class="ver-tag">检测中...</span>
+                </label>
+                <input type="text" id="binPath" placeholder="例如: D:\04-devtools\Pgsql16\bin" onchange="checkBinPath()">
             </div>
             <button class="btn-outline" onclick="checkBinPath()" style="height:38px;">🔍 检测路径</button>
         </div>
@@ -207,21 +263,32 @@
     </div>
 
     <div id="step1" class="step-container step-active">
-        <h2>Step 1: 建立连接链路</h2>
+        <h2>Step 1: 建立连接链路与版本核验</h2>
+
+        <div id="compResult" class="compatibility-box"></div>
+
         <div style="display: grid; grid-template-columns: 1fr 40px 1fr; gap: 20px; align-items: start; margin-top: 20px;">
             <div style="background: #eff6ff; padding: 20px; border-radius: 8px; border: 1px solid #bfdbfe;">
-                <h3 style="color: #1e40af; font-size:16px;">📤 源数据源 (Source)</h3>
+                <h3 style="color: #1e40af; font-size:16px;">
+                    📤 源数据源 (Source)
+                    <span id="sourceVerDisplay" class="ver-tag">v?</span>
+                </h3>
                 <select id="selectSource" onchange="checkLink('source')" style="margin-top:10px;"></select>
                 <div id="sourceLinkStatus" style="font-size:12px; color:#6b7280; margin-top:5px;">等待选择...</div>
             </div>
+
             <div style="text-align: center; font-size: 20px; color: #9ca3af; padding-top: 50px;">➜</div>
+
             <div style="background: #ecfdf5; padding: 20px; border-radius: 8px; border: 1px solid #a7f3d0;">
-                <h3 style="color: #065f46; font-size:16px;">📥 目标数据源 (Target)</h3>
+                <h3 style="color: #065f46; font-size:16px;">
+                    📥 目标数据源 (Target)
+                    <span id="targetVerDisplay" class="ver-tag">v?</span>
+                </h3>
                 <select id="selectTarget" onchange="checkLink('target')" style="margin-top:10px;"></select>
                 <div id="targetLinkStatus" style="font-size:12px; color:#6b7280; margin-top:5px;">等待选择...</div>
             </div>
         </div>
-        <button id="btnNextStep" class="btn-primary" disabled style="margin-top: 30px; padding: 12px; font-size:15px; opacity: 0.6; cursor: not-allowed;" onclick="goToStep2()">下一步：选择数据库 ➜</button>
+        <button id="btnNextStep" class="btn-primary" disabled style="margin-top: 30px; opacity: 0.6; cursor: not-allowed;" onclick="goToStep2()">下一步：选择数据库 ➜</button>
     </div>
 
     <div id="step2" class="step-container">
@@ -291,13 +358,39 @@
 </div>
 
 <script>
+    // 全局状态增加版本信息
+    let appState = {
+        localVer: 0,
+        localVerStr: '',
+        sourceVer: 0,
+        sourceVerStr: '',
+        targetVer: 0,
+        targetVerStr: '',
+        connSource: false,
+        connTarget: false
+    };
     let dataSources = JSON.parse(localStorage.getItem('pg_sync_ds') || '[]');
     let selectedSource = null, selectedTarget = null, conflictResolver = null;
     let connStatus = { source: false, target: false };
     let searchMatches = []; let currentMatchIndex = -1;
 
     init();
-    function init() { renderDSList(); updateSelects(); }
+
+    function init() {
+        renderDSList();
+        updateSelects();
+
+        // ✅ 修复：初始化加载本地存储的 binPath
+        const savedBin = localStorage.getItem('pg_bin_path');
+        if(savedBin) {
+            document.getElementById('binPath').value = savedBin;
+        }
+
+        // ✅ 修复：监听输入框变化并实时保存
+        document.getElementById('binPath').addEventListener('input', function(e) {
+            localStorage.setItem('pg_bin_path', e.target.value.trim());
+        });
+    }
 
     function toggleForm(mode, id = null) {
         const panel = document.getElementById('dsFormPanel');
@@ -421,27 +514,64 @@
         } catch(e) { statusDiv.innerHTML = `<span style="color:#ef4444">❌ 请求异常</span>`; }
     }
 
-    // ✅ 修复：日志滚动问题
-    function log(msg, type='info') {
+    // ✅ 修复：增强日志输出，支持 detailed error block
+    function log(msg, type='info', detail=null) {
         const c=type==='error'?'#ef4444':(type==='success'?'#10b981':(type==='warn'?'#f59e0b':'#e5e7eb'));
+        const time = new Date().toLocaleTimeString();
+        let html = `<div class="log-entry"><span class="log-time">[${time}]</span><span style="color:${c}">${msg}</span>`;
+
+        if (detail) {
+            // 如果是命令
+            if(detail.type === 'command') {
+                html += `<div class="log-cmd-block">$ ${detail.text}</div>`;
+            }
+            // 如果是错误堆栈
+            else if (detail.type === 'error') {
+                html += `<div class="log-err-block">${detail.text}</div>`;
+            }
+        }
+
+        html += `</div>`;
         const logDiv = document.getElementById('logs');
-        logDiv.innerHTML += `<div style="color:${c};margin-bottom:4px;word-break:break-all;">${msg}</div>`;
-        logDiv.scrollTop = logDiv.scrollHeight; // 强制滚动到底部
+        logDiv.innerHTML += html;
+        logDiv.scrollTop = logDiv.scrollHeight;
+
+        // 简单日志写入后台，不包含大段堆栈
         const plainMsg = msg.replace(/<[^>]+>/g, '');
         fetch('/api/logs/write', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'执行监控', message:plainMsg})}).catch(e=>{});
     }
 
+    // --- 修改：检测 Bin 路径 ---
     async function checkBinPath() {
         const pathVal = document.getElementById('binPath').value;
         const statusDiv = document.getElementById('binStatus');
-        if(!pathVal) return statusDiv.innerHTML = '<span style="color:#ef4444">路径不能为空</span>';
+        const verTag = document.getElementById('localVerDisplay');
+
+        localStorage.setItem('pg_bin_path', pathVal); // 自动保存
+
+        if(!pathVal) return;
         statusDiv.innerHTML = '<span style="color:#f59e0b">⏳ 检测中...</span>';
+
         try {
             const res = await fetch('/api/check-bin', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({binPath:pathVal})});
             const data = await res.json();
-            statusDiv.innerHTML = data.success ? '<span style="color:#10b981">✅ 路径有效</span>' : `<span style="color:#ef4444">❌ 无效: ${data.message}</span>`;
-            if(data.success) fetch('/api/logs/write', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'设置', message:`Bin验证成功: ${pathVal}`})});
-        } catch(e) { statusDiv.innerHTML = '<span style="color:#ef4444">❌ 请求失败</span>'; }
+
+            if(data.success) {
+                statusDiv.innerHTML = '<span style="color:#10b981">✅ 路径有效</span>';
+                // 更新版本状态
+                appState.localVer = data.major;
+                appState.localVerStr = data.version;
+                // 更新 UI
+                verTag.innerText = `Local: v${data.version}`;
+                verTag.className = 'ver-tag show v-blue';
+            } else {
+                statusDiv.innerHTML = `<span style="color:#ef4444">❌ 无效: ${data.message}</span>`;
+                appState.localVer = 0;
+                verTag.className = 'ver-tag';
+            }
+        } catch(e) { statusDiv.innerHTML = '❌ 异常'; }
+
+        calculateCompatibility(); // 触发计算
     }
 
     function togglePassword() {
@@ -518,28 +648,137 @@
         document.getElementById('selectTarget').innerHTML = html;
     }
 
+    // --- 修改：检测 Source/Target 连接 ---
     async function checkLink(type) {
         const id = document.getElementById(type==='source'?'selectSource':'selectTarget').value;
         const statusDiv = document.getElementById(type==='source'?'sourceLinkStatus':'targetLinkStatus');
-        connStatus[type] = false; checkNextBtn();
-        if(!id) return statusDiv.innerHTML = '等待选择...';
-        statusDiv.innerHTML = '<span style="color:#f59e0b">⏳ 测试连接中...</span>';
+        const verTag = document.getElementById(type==='source'?'sourceVerDisplay':'targetVerDisplay');
+
+        // 重置状态
+        if(type === 'source') { appState.connSource = false; appState.sourceVer = 0; }
+        else { appState.connTarget = false; appState.targetVer = 0; }
+
+        checkNextBtn();
+        verTag.className = 'ver-tag'; // 隐藏标签
+
+        if(!id) {
+            statusDiv.innerHTML = '等待选择...';
+            calculateCompatibility();
+            return;
+        }
+
+        statusDiv.innerHTML = '<span style="color:#f59e0b">⏳ 测试连接...</span>';
         try {
-            const res = await fetch('/api/test-conn', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dataSources.find(d=>d.id==id))});
+            const ds = dataSources.find(d=>d.id==id);
+            const res = await fetch('/api/test-conn', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ds)});
             const data = await res.json();
-            if(data.success) { statusDiv.innerHTML='<span style="color:#10b981">✅ 连接成功</span>'; connStatus[type]=true; }
+
+            if(data.success) {
+                statusDiv.innerHTML='<span style="color:#10b981">✅ 连接成功</span>';
+
+                // 更新状态
+                if(type === 'source') {
+                    appState.connSource = true;
+                    appState.sourceVer = data.major;
+                    appState.sourceVerStr = data.version;
+                    verTag.className = 'ver-tag show v-green';
+                } else {
+                    appState.connTarget = true;
+                    appState.targetVer = data.major;
+                    appState.targetVerStr = data.version;
+                    verTag.className = 'ver-tag show v-green';
+                }
+                verTag.innerText = `DB: v${data.version}`;
+            }
             else statusDiv.innerHTML=`<span style="color:#ef4444">❌ 失败: ${data.message}</span>`;
         } catch(e) { statusDiv.innerHTML='❌ 异常'; }
+
         checkNextBtn();
+        calculateCompatibility(); // 触发计算
     }
+
+    // --- 新增：核心版本计算器 ---
+    function calculateCompatibility() {
+        const box = document.getElementById('compResult');
+        const { localVer, sourceVer, targetVer, connSource, connTarget } = appState;
+
+        // 如果还没准备好，不显示
+        if (localVer === 0 || !connSource || !connTarget) {
+            box.style.display = 'none';
+            return;
+        }
+
+        box.style.display = 'block';
+        let status = 'success'; // success, warning, error
+        let title = '';
+        let details = [];
+
+        // 规则 1: 本地工具必须 >= Source (硬性死规)
+        if (localVer < sourceVer) {
+            status = 'error';
+            title = '⛔ 严重版本冲突：本地工具版本过低';
+            details.push(`本地 pg_dump (v${appState.localVerStr}) 低于 源数据库 (v${appState.sourceVerStr})。`);
+            details.push(`这会导致无法导出数据。请升级本地 Bin 目录中的 PostgreSQL 版本。`);
+        }
+        // 规则 2: Target 应该 >= Source (推荐升级)
+        else if (targetVer < sourceVer) {
+            status = 'warning';
+            title = '⚠️ 降级迁移风险';
+            details.push(`目标库 (v${appState.targetVerStr}) 版本低于 源数据库 (v${appState.sourceVerStr})。`);
+            details.push(`如果数据中包含新版本特有的语法或数据类型，同步可能会失败。`);
+        }
+        // 规则 3: 完美情况
+        else {
+            title = '✅ 版本兼容性检查通过';
+            details.push(`本地工具 (v${appState.localVerStr}) ≥ 源库 (v${appState.sourceVerStr})，可正常导出。`);
+            details.push(`目标库 (v${appState.targetVerStr}) ≥ 源库，符合向上兼容原则。`);
+        }
+
+        // 渲染 UI
+        box.className = `compatibility-box comp-${status}`;
+        box.innerHTML = `
+            <div style="font-weight:bold; font-size:14px; display:flex; align-items:center; gap:5px;">
+                ${title}
+            </div>
+            <ul class="rule-list">
+                ${details.map(d => `<li>${d}</li>`).join('')}
+            </ul>
+        `;
+
+        // 如果是 Error，禁用下一步按钮
+        const btn = document.getElementById('btnNextStep');
+        if (status === 'error') {
+            btn.disabled = true;
+            btn.style.opacity = 0.6;
+            btn.style.cursor = 'not-allowed';
+            btn.innerText = '❌ 版本不兼容，无法继续';
+        } else {
+            // 恢复按钮状态 (如果之前是禁用的)
+            if (appState.connSource && appState.connTarget) {
+                btn.disabled = false;
+                btn.style.opacity = 1;
+                btn.style.cursor = 'pointer';
+                btn.innerText = '下一步：选择数据库 ➜';
+            }
+        }
+    }
+    // 更新 checkNextBtn 逻辑，加入版本判断
     function checkNextBtn() {
         const btn = document.getElementById('btnNextStep');
         const s = document.getElementById('selectSource').value;
         const t = document.getElementById('selectTarget').value;
-        if(connStatus.source && connStatus.target && s && t && s!==t) {
-            btn.disabled = false; btn.style.opacity = 1; btn.style.cursor='pointer';
+        const ready = appState.connSource && appState.connTarget && s && t && s !== t;
+
+        if (ready) {
+            // 这里不直接开启，交给 calculateCompatibility 最终裁决
+            // 因为如果是 Error 状态，calculateCompatibility 会再次禁用它
+            btn.disabled = false;
+            btn.style.opacity = 1;
+            btn.style.cursor = 'pointer';
         } else {
-            btn.disabled = true; btn.style.opacity = 0.6; btn.style.cursor='not-allowed';
+            btn.disabled = true;
+            btn.style.opacity = 0.6;
+            btn.style.cursor = 'not-allowed';
         }
     }
 
@@ -567,6 +806,10 @@
         document.getElementById('logs').innerHTML = ''; document.getElementById('progressBar').style.width='0%'; document.getElementById('btnBackToStep2').disabled=true;
         const prefix = document.getElementById('globalPrefix').value;
         const binPath = document.getElementById('binPath').value;
+
+        // 自动保存一下，防止用户没失焦就点击
+        localStorage.setItem('pg_bin_path', binPath);
+
         let current = 0;
 
         for(const chk of checks) {
@@ -579,10 +822,29 @@
                     if(d==='skip') { log(`[跳过] ${tDb}`, 'warn'); current++; updateProgress(current, checks.length); continue; }
                     if(d==='drop') { log(`[删除] 旧库...`); await fetch('/api/drop-db', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targetConfig:selectedTarget, dbName:tDb})}); }
                 }
-                log(`[创建] 新库...`); await fetch('/api/create-db', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targetConfig:selectedTarget, dbName:tDb})});
-                log(`[同步] 数据传输...`); const sr = await fetch('/api/sync', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({binPath, source:selectedSource, target:selectedTarget, sourceDb:sDb, targetDb:tDb})});
-                if((await sr.json()).success) log(`[完成] ✅ 成功`, 'success'); else throw new Error("同步失败");
-            } catch(e) { log(`[错误] ❌ ${e.message}`, 'error'); }
+                log(`[创建] 新库...`);
+                await fetch('/api/create-db', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targetConfig:selectedTarget, dbName:tDb})});
+
+                log(`[同步] 数据传输...`);
+                const sr = await fetch('/api/sync', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({binPath, source:selectedSource, target:selectedTarget, sourceDb:sDb, targetDb:tDb})});
+
+                // ✅ 修复：增强的返回值处理
+                const syncData = await sr.json();
+
+                // 打印原始命令
+                if (syncData.command) {
+                    log('执行命令:', 'info', {type: 'command', text: syncData.command});
+                }
+
+                if(syncData.success) {
+                    log(`[完成] ✅ 成功`, 'success');
+                } else {
+                    // 打印详细错误
+                    throw new Error(syncData.message + (syncData.detailedError ? `\n详细信息: ${syncData.detailedError}` : ''));
+                }
+            } catch(e) {
+                log(`[错误] ❌ 任务失败`, 'error', {type: 'error', text: e.message});
+            }
             current++; updateProgress(current, checks.length);
         }
         document.getElementById('taskStatusTitle').innerText = "🎉 任务完成"; document.getElementById('btnRestart').style.display='inline-block'; document.getElementById('btnBackToStep2').disabled=false;

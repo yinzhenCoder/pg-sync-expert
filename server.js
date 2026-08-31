@@ -1,7 +1,8 @@
 const express = require('express');
 const { Client } = require('pg');
 const { spawn } = require('child_process');
-const { Transform } = require('stream'); // 🔥 新增：引入流转换工具
+const { Transform } = require('stream');
+const os = require('os');
 const bodyParser = require('body-parser');
 const path = require('path');
 const fs = require('fs');
@@ -107,92 +108,109 @@ app.post('/api/create-db', async (req, res) => {
 });
 
 
-// --- 🔥 核心升级：带日志监控的同步接口 ---
+// --- 🛡️ 同步接口：文件导出 + pg_restore + DEFERRABLE ---
 app.post('/api/sync', (req, res) => {
     const { binPath, source, target, sourceDb, targetDb } = req.body;
     const pgDumpPath = getBinPath(binPath, 'pg_dump');
     const psqlPath = getBinPath(binPath, 'psql');
-    const displayCommand = `pg_dump ... | psql ...`; // 简略显示
+    const pgRestorePath = getBinPath(binPath, 'pg_restore');
+
+    // 使用项目目录下的 tmp 文件夹
+    const tmpDir = path.join(__dirname, 'tmp');
+    if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+
+    const schemaFile = path.join(tmpDir, `schema-${Date.now()}.sql`);
+    const dataFile = path.join(tmpDir, `data-${Date.now()}.dump`);
 
     writeLog('数据同步', `🚀 启动: ${sourceDb} -> ${targetDb}`);
+    writeLog('系统', `临时目录: ${tmpDir}`);
 
-    // 1. 启动导出
-    const dumpProcess = spawn(pgDumpPath, [
-        '-h', source.host, '-p', String(source.port||5432), '-U', source.user, '-d', sourceDb,
-        '--no-owner', '--no-acl'
-    ], { env: { ...process.env, PGPASSWORD: source.password } });
+    const dumpEnv = { ...process.env, PGPASSWORD: source.password };
+    const psqlEnv = { ...process.env, PGPASSWORD: target.password };
 
-    // 2. 启动导入
-    const restoreProcess = spawn(psqlPath, [
-        '-h', target.host, '-p', String(target.port||5432), '-U', target.user, '-d', targetDb
-    ], { env: { ...process.env, PGPASSWORD: target.password } });
+    let attempt = 0;
+    const maxRetries = 3;
 
-    // --- 🔥 关键点：创建一个"中间人"流来分析 SQL ---
-    const sqlMonitor = new Transform({
-        transform(chunk, encoding, callback) {
-            const sqlChunk = chunk.toString();
-
-            // 简单按行分割 (并不完美，但足以捕捉大多数 DDL)
-            const lines = sqlChunk.split('\n');
-
-            lines.forEach(line => {
-                const l = line.trim();
-                // 🔍 过滤我们关心的操作：建表、建序列、建视图、建索引
-                if (l.startsWith('CREATE TABLE')) {
-                    const tableName = l.match(/CREATE TABLE ([\w\.]+)/)?.[1] || '...';
-                    writeLog('执行细节', `📦 建表: ${tableName}`);
-                }
-                else if (l.startsWith('CREATE SEQUENCE')) {
-                    writeLog('执行细节', `🔢 序列: ${l.split(' ')[2]}`);
-                }
-                else if (l.startsWith('CREATE VIEW')) {
-                    writeLog('执行细节', `👁️ 视图: ${l.split(' ')[2]}`);
-                }
-                else if (l.startsWith('CREATE INDEX')) {
-                    writeLog('执行细节', `🔎 索引: ${l.split(' ')[2]}`);
-                }
-                else if (l.startsWith('ALTER TABLE') && l.includes('ADD CONSTRAINT')) {
-                    writeLog('执行细节', `🔗 约束: ${l.split(' ')[2]}`);
-                }
-                else if (l.startsWith('COPY')) {
-                    // COPY 通常意味着开始传输具体数据了
-                    const tableName = l.split(' ')[1];
-                    writeLog('执行细节', `📥 写入数据: ${tableName}`);
-                }
+    const runCmd = (cmd, args, env) => {
+        return new Promise((resolve, reject) => {
+            writeLog('执行监控', `执行: ${cmd.split(/[/\\]/).pop()} ${args.filter(a => a !== source.password && a !== target.password).join(' ')}`);
+            const proc = spawn(cmd, args, { env });
+            let errOut = '';
+            proc.stderr.on('data', d => {
+                errOut += d.toString();
+                writeLog('执行监控', `${cmd.split(/[/\\]/).pop()} stderr: ${d.toString().trim().substring(0, 200)}`);
             });
+            proc.on('close', code => code === 0 ? resolve() : reject(`Exit code ${code}: ${errOut}`));
+            proc.on('error', e => reject(e.message));
+        });
+    };
 
-            // 必须把数据原样传递下去，否则 psql 收不到数据
-            this.push(chunk);
-            callback();
-        }
-    });
+    const doSync = async () => {
+        attempt++;
+        writeLog('数据同步', `📥 第 ${attempt} 次尝试...`);
 
-    // 3. 建立管道：Dump -> 监控器 -> Restore
-    dumpProcess.stdout.pipe(sqlMonitor).pipe(restoreProcess.stdin);
+        try {
+            // 1. 导出结构
+            writeLog('数据同步', `📤 步骤 1: 导出结构...`);
+            await runCmd(pgDumpPath, [
+                '-h', source.host, '-p', String(source.port||5432), '-U', source.user, '-d', sourceDb,
+                '--schema-only', '--no-owner', '--no-acl', '-f', schemaFile
+            ], dumpEnv);
 
-    // --- 错误监控 (保持之前的双重检查逻辑) ---
-    let dumpErrorLog = '', restoreErrorLog = '';
-    let dumpCode = null, restoreCode = null;
+            // 2. 修正外键为 DEFERRABLE
+            writeLog('数据同步', `🔧 步骤 2: 修正外键约束...`);
+            let schemaContent = fs.readFileSync(schemaFile, 'utf8');
+            schemaContent = schemaContent.replace(
+                /(FOREIGN KEY \(.*?\) REFERENCES .*?)\s*;/g,
+                '$1 DEFERRABLE INITIALLY DEFERRED;'
+            );
+            fs.writeFileSync(schemaFile, schemaContent);
 
-    const checkDone = () => {
-        if (dumpCode === null || restoreCode === null) return;
-        if (dumpCode === 0 && restoreCode === 0) {
-            writeLog('数据同步', `✅ 成功完成: ${targetDb}`);
-            res.json({ success: true, message: "同步完成" });
-        } else {
-            writeLog('错误', `❌ 失败 (Dump:${dumpCode}, Restore:${restoreCode})`);
-            res.json({ success: false, message: "同步失败", detailedError: dumpErrorLog + restoreErrorLog });
+            // 3. 导入结构
+            writeLog('数据同步', `📥 步骤 3: 导入结构...`);
+            await runCmd(psqlPath, [
+                '-h', target.host, '-p', String(target.port||5432), '-U', target.user, '-d', targetDb,
+                '-f', schemaFile
+            ], psqlEnv);
+
+            // 4. 导出数据 (二进制 -Fc)
+            writeLog('数据同步', `📤 步骤 4: 导出数据...`);
+            await runCmd(pgDumpPath, [
+                '-h', source.host, '-p', String(source.port||5432), '-U', source.user, '-d', sourceDb,
+                '--data-only', '--no-owner', '--no-acl', '-Fc', '-f', dataFile
+            ], dumpEnv);
+
+            // 5. 导入数据 (单事务)
+            writeLog('数据同步', `📥 步骤 5: 导入数据...`);
+            await runCmd(pgRestorePath, [
+                '-h', target.host, '-p', String(target.port||5432), '-U', target.user, '-d', targetDb,
+                '--data-only', '--single-transaction', '--no-owner', dataFile
+            ], psqlEnv);
+
+            writeLog('数据同步', `✅ 同步成功完成`);
+            cleanup();
+            res.json({ success: true, message: '同步完成' });
+
+        } catch (err) {
+            writeLog('错误', `❌ 步骤失败: ${err.message || err}`);
+            if (attempt < maxRetries) {
+                writeLog('数据同步', `⏳ ${Math.min(attempt*10, 60)}秒后重试...`);
+                cleanup();
+                setTimeout(doSync, Math.min(attempt * 10000, 60000));
+            } else {
+                writeLog('错误', `❌ 同步最终失败`);
+                cleanup();
+                res.json({ success: false, message: '同步失败', detailedError: err.message || err });
+            }
         }
     };
 
-    dumpProcess.stderr.on('data', d => { dumpErrorLog += d.toString(); });
-    restoreProcess.stderr.on('data', d => { restoreErrorLog += d.toString(); });
+    const cleanup = () => {
+        try { fs.unlinkSync(schemaFile); } catch(e) {}
+        try { fs.unlinkSync(dataFile); } catch(e) {}
+    };
 
-    dumpProcess.on('error', e => { writeLog('致命错误', `Dump启动失败: ${e.message}`); dumpCode=1; checkDone(); });
-    restoreProcess.on('error', e => { writeLog('致命错误', `Restore启动失败: ${e.message}`); restoreCode=1; checkDone(); });
-
-    dumpProcess.on('close', c => { dumpCode = c; checkDone(); });
-    restoreProcess.on('close', c => { restoreCode = c; checkDone(); });
+    doSync();
 });
 
 app.listen(3000, () => {
